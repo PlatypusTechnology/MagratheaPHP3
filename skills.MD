@@ -1412,6 +1412,7 @@ The admin's **Database** section (Explorer, Queries, Query editor, Dumps) and **
 - [ ] The project's tests pass
 
 ### General
+- [ ] Every file that calls a framework function unqualified (`now()`, `p_r()`, `Debug()`…) has `use function Magrathea\now;`, with or without a `namespace` line, or calls it as `\Magrathea\now()`
 - [ ] `now()` is used only for date columns the app sets itself, never for `created_at`/`updated_at`
 - [ ] The cache is invalidated when data changes
 - [ ] Singletons are accessed via `::Instance()`, never `new ClassName()`

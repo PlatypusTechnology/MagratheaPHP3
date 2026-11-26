@@ -14,6 +14,8 @@ use function Magrathea\now;
 echo now();
 ```
 
+The import isn't optional. PHP looks an unqualified function name up in the file's own namespace, then falls back to the global one; it never looks in `Magrathea`. So every file outside the `Magrathea` namespace itself needs it: views and entry points with no `namespace` line, and namespaced code (`App\Models`, even `Magrathea\Admin`) alike. A missing import fails only when that line runs, with `Call to undefined function now()`.
+
 ---
 
 ## Autoloader

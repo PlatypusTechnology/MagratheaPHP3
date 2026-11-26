@@ -1,3 +1,8 @@
+### 3.0.2
+2026-11-25
+	- **fix:** the admin's Version page crashed with "Call to undefined function now()" (since 3.0.0). Its Server Time card calls `now()`, but `Admin/views/pages/version.php` has no namespace and didn't `use function Magrathea\now;` (as `server.php` does), so PHP looked for a global `now()`. No test loaded the admin pages. The new `functionImportsTest` fails, naming the file and line, on any unqualified call to a `src/_Functions*.php` function from a file outside the `Magrathea` namespace that doesn't import it.
+	- **note:** docs only (`core/global-functions.md`, `skills.MD`): `use function Magrathea\…` is required, not optional, in every file outside the `Magrathea` namespace, with or without a `namespace` line (`App\Models`, even `Magrathea\Admin`). PHP falls back to a global function, never to `Magrathea\`. No code change.
+
 ### 3.0.1
 2026-11-16
 	- **fix:** a failed admin action no longer fails silently. `callAction()` (the JS helper behind the actions of the Queries, Query Editor, Dumps, Logs, Tests, Connection, .htaccess and Caddy pages) shows an error toast when an action answers 4xx/5xx or nothing at all: the HTTP status and the start of the body, as text. It still rejects, with the same object as before plus the new fields below. Before, the page showed nothing and the console got a bare jqXHR dump: `ajax()` kept only `responseJSON`, so an HTML or text error body (a PHP fatal, the web server's own 500 page, a WAF block) was lost.
