@@ -178,7 +178,8 @@ Database → Dumps (`?magrathea_page=dumps`) replaces the Backups page (since 3.
 - **Upload:** a file whose name ends with `.sql`, saved under the "Save as" name, or its own name when that's
   empty, both through `ValidateBackupFileName()`. An existing file is refused. It's only saved: nothing runs it.
   PHP's `upload_max_filesize` limits it (the error names the limit). A file bigger than `post_max_size` empties the
-  whole POST, CSRF token included, so it's answered as a permission error.
+  whole POST, CSRF token included, so it's answered as a failed CSRF check (403, "This form is out of date or
+  wasn't sent by the admin…").
 - **Download** (`?magrathea_subpage=dump-download&file=<name>`, a GET link): the file, streamed with `readfile()`,
   as `Content-Disposition: attachment`, `Content-Type: application/sql`, `X-Content-Type-Options: nosniff` and
   `Cache-Control: no-store`. A bad or missing name answers 404.

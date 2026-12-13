@@ -31,6 +31,9 @@ class Start extends Singleton {
 	const STATE_READY = "ready";
 	const STATE_DB_ERROR = "db-error";
 
+	/** the body of a failed CSRF check (403) */
+	const CSRF_FAILED_MESSAGE = "This form is out of date or wasn't sent by the admin. Reload the page and try again.";
+
 	protected function Initialize() {
 		MagratheaPHP::Instance()->StartSession();
 		AdminCsrf::Instance()->GetToken();
@@ -90,14 +93,17 @@ class Start extends Singleton {
 	 * Reads the token from the `magrathea_csrf_token` POST field, falling back to the
 	 * `X-Magrathea-CSRF-Token` header (used by AJAX calls). GET is exempt: a token embedded
 	 * in a URL would leak via browser history, server/proxy logs, and Referer headers.
+	 * A failed check is logged (`csrf` log file) and answered 403 with `CSRF_FAILED_MESSAGE`, not
+	 * "Permission denied!": it's fixed by reloading the page, not by roles. The token is per session and
+	 * replaced only at login, so it never expires.
 	 */
 	private function CheckCsrf(): void {
-		if ($_SERVER["REQUEST_METHOD"] !== "POST") return;
+		if (($_SERVER["REQUEST_METHOD"] ?? "") !== "POST") return;
 		$token = @$_POST["magrathea_csrf_token"];
 		if (!$token) $token = @$_SERVER["HTTP_X_MAGRATHEA_CSRF_TOKEN"];
-		if (!AdminCsrf::Instance()->Validate($token)) {
+		if (!is_string($token) || !AdminCsrf::Instance()->Validate($token)) {
 			Logger::Instance()->SetLogFile("csrf")->Log("CSRF check failed for ".(@$_SERVER["REQUEST_URI"] ?? "unknown"));
-			AdminManager::Instance()->PermissionDenied();
+			AdminManager::Instance()->Refuse(403, self::CSRF_FAILED_MESSAGE);
 		}
 	}
 

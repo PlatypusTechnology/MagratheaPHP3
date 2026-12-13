@@ -2,8 +2,7 @@
 
 use Magrathea\Admin\AdminForm;
 
-use function Magrathea\p_r;
-
+// $configFormData: ConfigEditor::Fields(), the section without the form's own fields (ConfigEditor::RESERVED)
 $formData = [];
 foreach ($configFormData as $item => $value) {
 	array_push($formData,
@@ -30,7 +29,7 @@ array_push(
 	]
 );
 $configFormData["magrathea-action"] = "config-save";
-$configFormData["magrathea_use_environment"] = $activeEnv;
+$configFormData["magrathea_use_environment"] = $activeEnvName;
 
 array_push(
 	$formData,

@@ -7,7 +7,6 @@ $elements = AdminElements::Instance();
 
 ?>
 <form action="" method="post" name="<?=$formName?>" id="<?=$formName?>">
-	<input type="hidden" name="magrathea_csrf_token" value="<?=AdminCsrf::Instance()->GetToken()?>" />
 	<div class="row">
 	<?php
 		foreach($formElements as $el) {
@@ -102,4 +101,6 @@ $elements = AdminElements::Instance();
 		}
 	?>
 	</div>
+	<?php // last, so no field with the same name (a config key, a model field) can override it: PHP keeps the last one ?>
+	<input type="hidden" name="magrathea_csrf_token" value="<?=AdminCsrf::Instance()->GetToken()?>" />
 </form>

@@ -1117,7 +1117,9 @@ use Magrathea\Admin\AdminCsrf;
 echo '<input type="hidden" name="magrathea_csrf_token" value="'.AdminCsrf::Instance()->GetToken().'" />';
 ```
 
-Or, for a raw AJAX call, send the same value as an `X-Magrathea-CSRF-Token` header. A POST with a missing or invalid token is rejected before it reaches your code. GET requests are never checked.
+Or, for a raw AJAX call, send the same value as an `X-Magrathea-CSRF-Token` header. A POST with a missing or invalid token is rejected before it reaches your code, with HTTP 403 and "This form is out of date or wasn't sent by the admin. Reload the page and try again." (`Start::CSRF_FAILED_MESSAGE`). That's not "Permission denied!", which (also 403) only means a `HasPermission()` refusal: don't debug roles for a CSRF failure. The token is per session and changes only at login. GET requests are never checked.
+
+Never name a form field `magrathea_csrf_token`: `AdminForm` prints the real token last, so it wins, but a raw form that prints a field with that name after the token breaks every POST.
 
 ### Custom admin pages
 

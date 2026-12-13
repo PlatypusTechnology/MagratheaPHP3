@@ -245,10 +245,30 @@ class AdminManager extends Singleton {
 	}
 
 	/**
-	 * Show permission denied page
+	 * Refuses a permission (`HasPermission()` said no): answers 403 with "Permission denied!" and ends the request.
+	 * A failed CSRF check has its own message (`Start::CSRF_FAILED_MESSAGE`).
 	 */
 	public function PermissionDenied() {
-		die("Permission denied!");
+		$this->Refuse(403, "Permission denied!");
+	}
+
+	/**
+	 * Refuses the request: sends `$status` and `$message` as the body, then ends the request (`EndRequest()`).
+	 * When the page has already started (headers sent), the status can't change: only the message is printed.
+	 * @param 	int 		$status 		HTTP status (403…)
+	 * @param 	string 	$message 		the body, plain text, printed as it is (don't put data in it)
+	 */
+	public function Refuse(int $status, string $message): never {
+		if(!headers_sent()) http_response_code($status);
+		$this->EndRequest($message);
+	}
+
+	/**
+	 * Ends the request with `$body` (`die($body)`). Tests override it (throwing) to see what a refusal answered.
+	 * @param 	string 	$body 		printed before the request ends
+	 */
+	protected function EndRequest(string $body): never {
+		die($body);
 	}
 	/**
 	 * display error page
