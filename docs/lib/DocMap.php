@@ -64,7 +64,7 @@ class DocMap {
 				"title" => "Admin Panel",
 				"icon" => "admin",
 				"pages" => [
-					"admin" => ["title" => "Admin System Overview", "md" => "admin/admin.md", "src" => ["Admin/Admin.php", "Admin/AdminManager.php", "Admin/AdminFiles.php"]],
+					"admin" => ["title" => "Admin System Overview", "md" => "admin/admin.md", "src" => ["Admin/Admin.php", "Admin/AdminManager.php", "Admin/AdminFiles.php", "Admin/ConfigEditor.php", "Admin/Start.php"]],
 					"admin-manager" => ["title" => "AdminManager", "md" => "admin/admin-manager.md", "src" => ["Admin/AdminManager.php"]],
 					"admin-features" => ["title" => "Admin Features", "md" => "admin/admin-features.md", "src" => ["Admin/AdminFeature.php", "Admin/Features/Cors/AdminFeatureCors.php", "Admin/Features/CrudObject/AdminCrudObject.php"]],
 					"admin-objects" => ["title" => "Admin: Objects", "md" => "admin/admin-objects.md", "src" => ["Admin/ObjectsExplorer.php", "Admin/ModelFields.php", "Admin/Features/Objects/AdminFeatureObjects.php"]],

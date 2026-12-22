@@ -264,7 +264,9 @@ Config::Instance()->SetConfig([
 
 A lower-level, non-singleton counterpart to `Config`: it reads/writes *any* INI file you
 point it at (`SetPath()` + `SetFile()`), not just the app's `magrathea.conf`. The admin's
-Configuration File page and the [Setup Wizard](../setup-wizard.md)'s Configuration step use it.
+Configuration File page (through `Admin\ConfigEditor`, which saves only the keys a section already has:
+see [the Admin](../admin/admin.md#the-configuration-file-page)) and the
+[Setup Wizard](../setup-wizard.md)'s Configuration step use it.
 
 ```php
 $fileControl = new \Magrathea\ConfigFile();
@@ -276,7 +278,7 @@ $data = $fileControl->GetConfig(); // whole file, or "section" / "section/key" l
 `false`/`0`/`no` as bare booleans), then the INI parser reads it back expanding `${…}`. So a value
 with `"` or a line break breaks the file, and `yes`, `0` or `${HOME}` don't read back as written.
 `ConfigFile::IsStorable($value)` tells whether a value survives the round trip; the Setup Wizard
-refuses the ones that don't. `Save()` rewrites the whole file: comments are lost.
+and the admin's Configuration File page refuse the ones that don't. `Save()` rewrites the whole file: comments are lost.
 
 `GetConfig()` throws `MagratheaConfigException` both when the file is missing and when it
 exists but fails to parse as valid INI (`parse_ini_file()` returning `false`) — the same

@@ -1,52 +1,38 @@
 <?php
 
 use Magrathea\Config;
-use Magrathea\ConfigFile;
 
 use Magrathea\Admin\AdminElements;
 use Magrathea\Admin\AdminForm;
 use Magrathea\Admin\AdminManager;
 use Magrathea\Admin\AdminUrls;
-
-use function Magrathea\p_r;
+use Magrathea\Admin\ConfigEditor;
 
 $configControl = Config::Instance();
+// the logic is in ConfigEditor: only the section's own keys are saved, never the form's fields, never a new section
+$configEditor = new ConfigEditor();
 
-$config = $configControl->GetConfig();
-$filePath = $configControl->GetFilePath();
 $envs = $configControl->GetAvailableEnvironments();
 $defaultEnv = $configControl->GetEnvironment();
 
-if(!empty(@$_GET["env"])) {
-	$activeEnv = $_GET["env"];
-} else {
+$activeEnv = $_GET["env"] ?? null;
+if(empty($activeEnv)) {
 	$activeEnv = $defaultEnv;
 }
+$activeEnvName = is_string($activeEnv) ? $activeEnv : "";
 
 AdminElements::Instance()->Header("Config");
 
-if(@$_POST["magrathea-action"] && $_POST["magrathea-action"] == "config-save") {
-	$data = $_POST;
-	unset($data["magrathea-action"]);
-	unset($data["magrathea-submit"]);
-	$mconfig = new ConfigFile();
-	$mconfig->setPath($configControl->GetPath());
-	$mconfig->setFile("magrathea.conf");
-
-	$configData = $mconfig->getConfig();
-	
-	if(empty($data["magrathea_use_environment"]))
-		$config["general"] = $data;
-	else {
-		$environment = $data["magrathea_use_environment"];
-		unset($data["magrathea_use_environment"]);
-		$config[$environment] = $data;
-	}
-
-	$mconfig->setConfig($config);
+if(@$_POST["magrathea-action"] === "config-save") {
 	try{
-		$success = $mconfig->Save(true);
-		AdminManager::Instance()->Log("config file saved", "magrathea.conf", $config);
+		$saved = $configEditor->Save($_POST["magrathea_use_environment"] ?? null, $_POST);
+		$success = true;
+		// names only: the values are passwords and keys, and the log is a table anyone with User Logs reads
+		AdminManager::Instance()->Log("config file saved", $saved["file"], [
+			"section" => $saved["section"],
+			"changed" => $saved["changed"],
+			"cleaned" => $saved["cleaned"],
+		]);
 	} catch(Exception $ex) {
 		\Magrathea\Debugger::Instance()->Error($ex);
 		$saveError = $ex->getMessage();
@@ -58,7 +44,7 @@ if(@$_POST["magrathea-action"] && $_POST["magrathea-action"] == "config-save") {
 	if (@$success) {
 		$elements->Alert("Config saved", "success");
 	} else {
-		$elements->Alert(@$saveError, "danger");
+		$elements->Alert(htmlspecialchars((string)@$saveError), "danger");
 	}
 	$alertBox = $elements->Get();
 
@@ -108,7 +94,7 @@ if(@$_POST["magrathea-action"] && $_POST["magrathea-action"] == "config-save") {
 									"type" => "disabled",
 									"size" => "col-6"
 								]
-							], ['config-env' => $activeEnv, 'default-env' => $defaultEnv]
+							], ['config-env' => $activeEnvName, 'default-env' => $defaultEnv]
 						)->Print();
 					?>
 				</div>
@@ -116,22 +102,31 @@ if(@$_POST["magrathea-action"] && $_POST["magrathea-action"] == "config-save") {
 		</div>
 	</div>
 
+	<?php if(!$configEditor->HasSection($activeEnvName)) { ?>
+	<?php
+		AdminElements::Instance()->ErrorCard(
+			"Environment [".htmlspecialchars($activeEnvName)."] isn't in the config file. Choose one above.",
+			"Unknown environment"
+		);
+	?>
+	<?php } else { ?>
 	<div class="card">
 		<div class="card-header">
-			<b><?=htmlspecialchars((string)$activeEnv)?></b> configuration:
+			<b><?=htmlspecialchars($activeEnvName)?></b> configuration:
 		</div>
 		<div class="card-body config-form">
 			<div class="row">
 				<div class="col-6 offset-2">
 				<?php
-					$envs = array_keys($config);
-					$configFormData = $config[$activeEnv];
+					// reserved names (the form's own fields, written by 2.3.0 to 3.0.1) aren't shown: a save drops them
+					$configFormData = $configEditor->Fields($activeEnvName);
 					include("config/config-form.php");
 				?>
 				</div>
 			</div>
 		</div>
 	</div>
+	<?php } ?>
 
 </div>
 

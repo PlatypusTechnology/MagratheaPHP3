@@ -56,8 +56,33 @@ A user deleted or deactivated (`active = 0`) since logging in gets `null`, and t
 logged out. (Since 3.0.)
 
 ### `PermissionDenied(): void`
-Ends the request with "Permission denied!". Features call it when `HasPermission()` refuses, and the
-CSRF check when a POST has no valid token.
+Answers HTTP 403 with "Permission denied!" and ends the request (it answered 200 before 3.0.2). The
+admin calls it when a feature's `HasPermission()` refuses. When the page has already started printing
+(a feature's subpage refused inside the layout), the status can't change: only the message is printed.
+
+A failed CSRF check doesn't call it: it answers 403 with its own message, "This form is out of date or
+wasn't sent by the admin. Reload the page and try again." (`Start::CSRF_FAILED_MESSAGE`), and logs a
+line to the `csrf` log file. Before 3.0.2 it was "Permission denied!", which sent people to roles when
+reloading the page was the fix. The token is per session and replaced only at login: it doesn't expire.
+
+### `Refuse(int $status, string $message): never`
+Sends `$status` and `$message` as a plain-text body, and ends the request: what `PermissionDenied()` and
+the CSRF check do. The message is printed as it is, so don't put data in it.
+
+Ending the request is the protected `EndRequest(string $body): never` (`die($body)`). To test code that
+refuses, override it in a subclass, throwing, and install it with `AdminManager::MockClass()`:
+
+```php
+use Magrathea\Admin\AdminManager;
+
+class RefusedRequest extends \RuntimeException {}
+class TestAdminManager extends AdminManager {
+    protected function EndRequest(string $body): never {
+        throw new RefusedRequest($body); // http_response_code() has the status
+    }
+}
+AdminManager::MockClass(TestAdminManager::Instance()); // put the previous instance back in tearDown()
+```
 
 ### `ErrorPage(string $message): void`
 Renders the admin's message page with `$message` and ends the request.

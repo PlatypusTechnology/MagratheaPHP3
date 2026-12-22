@@ -212,6 +212,37 @@ starts with Checks, above Configuration File. The Version page shows the app,
 Magrathea and PHP versions; the home page shows the app and Magrathea versions under the logo, linking to it. Its "Server Time" card shows the server's time and
 timezone; their check (`TimezoneCheck::Run()`) is on the Server page (Debugging → Server).
 
+#### The Configuration File page
+
+Setup → Configuration File (`?magrathea_page=config`) edits `configs/magrathea.conf` one section at a time
+(`?env=<section>`; default: the active environment). The logic is `Admin\ConfigEditor`; the page only renders it:
+
+- it shows the section's keys as text boxes (`Fields($section)`), never the form's own fields
+  (`ConfigEditor::RESERVED`: `magrathea_csrf_token`, `magrathea-action`, `magrathea-submit`,
+  `magrathea_use_environment`);
+- a save (`Save($section, $_POST)`) writes only the keys the section already has. A posted key the section doesn't
+  have is ignored, and a key that wasn't posted as a string keeps its value. To add a key or a section, edit the file;
+- an environment that isn't in the file is refused: `?env=` naming one shows an "Unknown environment" error instead
+  of the form, and a save for one writes nothing;
+- a changed value that wouldn't read back as typed is refused, naming the key, and nothing is written: no `"`, line
+  breaks or `${…}`, and `yes`, `no`, `true`, `false` and `0` read back as booleans (`ConfigFile::IsStorable()`, as
+  in the Setup Wizard; type `1`, or leave it empty, for a boolean). Values you didn't change aren't checked, except
+  that a `"` or a line break anywhere in the file (a hand-written `smtp_pass = 'se"cret'`) refuses every save: the
+  file is written unescaped, so it would break. Fix that value in the file by hand;
+- the save rewrites the whole file with `ConfigFile::Save()`, so comments are lost (see
+  [ConfigFile](../core/config.md#configfile-arbitrary-ini-files));
+- the user log (`AdminManager::Log()`, "config file saved") gets the file, the section, the names of the keys that
+  changed and the reserved names dropped, never a value: the file holds the database password and the JWT key.
+  `ConfigEditor::Save()` returns the same, plus the section's saved values.
+
+From 2.3.0 to 3.0.1 a save wrote everything posted into the section, the CSRF token included. The page then showed
+the token as a text box after the form's own hidden token; PHP keeps the last field with a name, so every later
+save of that section failed the CSRF check, and logging in again didn't help. `?env=` with an unknown name saved a
+new section holding only the token. Since 3.0.2, reserved names in the file aren't shown and any save drops them
+from every section, so one save from the page cleans a file damaged that way. The page never removes a section,
+even one left with no keys. Those versions also logged the whole file, secrets and token included, with each save:
+see the 3.0.2 changelog to purge those log rows.
+
 #### Backups, logs, and the removed Query Tester
 
 - **Backups** (Database → Backups) were replaced in 3.0 by [Dumps](admin-database.md#dumps), which also imports,
@@ -253,7 +284,15 @@ next request. Don't read `$_SESSION["magrathea_user"]` yourself: use this method
 Before, the session held a serialized copy of the user, taken at login.)
 
 #### `PermissionDenied(): void`
-Ends the request with "Permission denied!".
+Answers HTTP 403 with "Permission denied!" and ends the request (it answered 200 before 3.0.2). It's for
+`HasPermission()` refusals only: a failed CSRF check has its own message (see Notes). When the page has already
+started printing (a feature's subpage refused inside the layout), the status can't change: only the message is
+printed.
+
+#### `Refuse(int $status, string $message): never`
+Sends `$status` and `$message` as a plain-text body, and ends the request. `PermissionDenied()` and the CSRF check
+use it. Ending the request is the protected `EndRequest($body)` (`die($body)`), which a test can override in an
+`AdminManager` subclass (installed with `AdminManager::MockClass()`) to throw instead.
 
 #### `ErrorPage(string $message): void`
 Render an error page with the given message.
@@ -389,5 +428,5 @@ See the CRUD Object Feature in Admin Features for the details.
   same message, "Invalid email or password", taking about the same time, so it doesn't tell which
   emails belong to admins. A successful login changes the session id. (Since 3.0.)
 - The built-in API Explorer reads from `MagratheaApi::GetEndpointsDetail()` — make sure your API registers descriptions via the `$description` parameter of `Add()`.
-- Every authenticated admin POST request is checked against a CSRF token (`Magrathea\Admin\AdminCsrf`), enforced automatically — no opt-out, no config flag. Forms built with `AdminForm` and AJAX calls made through the shared `ajax()`/`callAction()`/`callApi()`/`callFeature()` JS helpers get the token attached for free. If you build a raw `<form>` or a custom AJAX call outside those helpers, add the token yourself: a hidden `magrathea_csrf_token` field (`AdminCsrf::Instance()->GetToken()`) or an `X-Magrathea-CSRF-Token` header. GET requests are never checked.
+- Every authenticated admin POST request is checked against a CSRF token (`Magrathea\Admin\AdminCsrf`), enforced automatically — no opt-out, no config flag. Forms built with `AdminForm` and AJAX calls made through the shared `ajax()`/`callAction()`/`callApi()`/`callFeature()` JS helpers get the token attached for free. If you build a raw `<form>` or a custom AJAX call outside those helpers, add the token yourself: a hidden `magrathea_csrf_token` field (`AdminCsrf::Instance()->GetToken()`) or an `X-Magrathea-CSRF-Token` header. GET requests are never checked. A POST without a valid token is logged (`csrf` log file) and answered HTTP 403 with "This form is out of date or wasn't sent by the admin. Reload the page and try again." (`Start::CSRF_FAILED_MESSAGE`; before 3.0.2 it was "Permission denied!" with 200, the same answer as a role refusal). The token is per session and replaced only at login, so it doesn't expire: a reload fixes a form left open across a login. `AdminForm` prints the token as the form's last field, so a field with the same name can't override it.
 - Admin API errors (`AdminApi`, called with the `callApi()` JS helper) come with a 4xx/5xx HTTP status since 2.4.0. `callApi()` still resolves them with the `{"success": false, ...}` body, so `.then(rs => { if(!rs.success) ... })` keeps working; it rejects only on network errors or non-JSON responses. The lower-level `ajax()`/`ajaxApi()` helpers reject on any 4xx/5xx (the body is in `err.data`). `ajax()`'s rejection also carries `err.status` (the HTTP status, `0` when there was no response) and `err.body` (the raw response text, so an HTML or plain-text error page isn't lost). `callAction()` (the `views/actions/` helper) also shows a failure as an error toast, with the status and the start of the body, before it rejects (since 3.0.1). `callFeature()` doesn't: a feature's actions answer their errors with HTTP 200 and an alert.

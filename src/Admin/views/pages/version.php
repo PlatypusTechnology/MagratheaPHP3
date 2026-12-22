@@ -3,6 +3,8 @@
 use Magrathea\Admin\AdminElements;
 use Magrathea\MagratheaPHP;
 
+use function Magrathea\now;
+
 AdminElements::Instance()->Header("Version");
 
 $magPhp = MagratheaPHP::Instance();

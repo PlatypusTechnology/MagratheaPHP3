@@ -72,6 +72,14 @@ Database → Queries (`?magrathea_page=db-query`) runs the SQL typed in it, thro
   `SELECT * FROM` a huge table doesn't fill PHP's memory. MySQL still sends the rest of the result to the
   connection, where it's thrown away, so the query costs the server its full time. `QueryStream()` lowercases
   the column names: `SELECT Name` shows `name`.
+- **A request that fails gets an error card too.** A failing query comes back inside its card (HTTP 200), so
+  when the request itself fails (a 4xx/5xx, or no answer), it never reached `QueryRunner`, or PHP died before
+  answering. Besides `callAction()`'s toast, the page puts a card where the result would be. It shows the status
+  and the start of the response as text, and what may have run: nothing after a first post, or "check the
+  database" after "Run it", whose confirmation card stays below it. It also names the usual causes: a web
+  application firewall (ModSecurity, for example) refusing a request with SQL in it, a timeout, or a PHP process
+  killed by the host. The web server's error log tells them apart, so look there when the response is the
+  server's own "Internal Server Error" page.
 
 The confirmation is a guard against mistakes, not access control: whoever opens the admin can already run any
 SQL, and a function a `SELECT` calls can still write.
@@ -178,7 +186,8 @@ Database → Dumps (`?magrathea_page=dumps`) replaces the Backups page (since 3.
 - **Upload:** a file whose name ends with `.sql`, saved under the "Save as" name, or its own name when that's
   empty, both through `ValidateBackupFileName()`. An existing file is refused. It's only saved: nothing runs it.
   PHP's `upload_max_filesize` limits it (the error names the limit). A file bigger than `post_max_size` empties the
-  whole POST, CSRF token included, so it's answered as a permission error.
+  whole POST, CSRF token included, so it's answered as a failed CSRF check (403, "This form is out of date or
+  wasn't sent by the admin…").
 - **Download** (`?magrathea_subpage=dump-download&file=<name>`, a GET link): the file, streamed with `readfile()`,
   as `Content-Disposition: attachment`, `Content-Type: application/sql`, `X-Content-Type-Options: nosniff` and
   `Cache-Control: no-store`. A bad or missing name answers 404.

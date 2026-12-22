@@ -9,6 +9,12 @@ table.hide-header th {
 	scroll-behavior: auto;
 }
 
+/* the Queries page's column of tables: scrolls instead of making the page as long as the list */
+.table-list {
+	max-height: 750px;
+	overflow-y: auto;
+}
+
 .raw-switch {
 	position: absolute;
 	background: white;
