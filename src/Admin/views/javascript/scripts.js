@@ -93,10 +93,9 @@ function ajaxError(jqXHR) {
 	};
 }
 
-// a failed request as an error toast: its status and the start of its body, as text
-// (an HTML error page is parsed in an inert document, never rendered)
-function showRequestError(name, err) {
-	let escape = (str) => $("<span>").text(str).html();
+// a failed request (ajaxError()'s object) as { status, text }: its status and the start of its body, as text
+// (an HTML error page is parsed in an inert document, never rendered); text is "" without a body
+function requestErrorSummary(err) {
 	let status = err.status ? ("HTTP " + err.status + " " + (err.error || "")).trim() : "no response from the server";
 	let text = "";
 	if(err.body) {
@@ -104,6 +103,13 @@ function showRequestError(name, err) {
 		text = text.replace(/\s+/g, " ").trim();
 		if(text.length > 300) text = text.substring(0, 300) + "…";
 	}
+	return { status, text };
+}
+
+// a failed request as an error toast: requestErrorSummary()'s status and text
+function showRequestError(name, err) {
+	let escape = (str) => $("<span>").text(str).html();
+	let { status, text } = requestErrorSummary(err);
 	let message = "<b>" + escape(status) + "</b>" + (text ? "<br/>" + escape(text) : "");
 	showToast(message, escape(name) + " failed", true);
 }
