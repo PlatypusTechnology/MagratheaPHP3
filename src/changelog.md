@@ -1,5 +1,5 @@
 ### 3.0.3
-unreleased
+2026-12-24
 	- **security fix:** `composer.json` allows PHPMailer 7 (`phpmailer/phpmailer: ^6.9.1||^7.4`; it was `^6.9.1`, which kept projects off the 7.4.0 fixes for header injection, STARTTLS and address handling, never released for 6.x). `MagratheaMailSMTP` works on both. PHPMailer 6 is still accepted, so a project that requires it can upgrade; to move to 7, run `composer update platypustechnology/magratheaphp -W` (without `-W`, Composer keeps the locked 6.x). A project that extends `PHPMailer` itself: `lang()`, `setLanguage()` and `$language` are static in 7.
 	- **fix:** `MagratheaMail::SetFrom($from, $reply)` ignored `$reply` (it checked an undefined variable), so replies went to the sender. Without `$reply`, it no longer overwrites a reply-to set before with `SetReplyTo()`; the default is still the sender.
 	- **fix:** `MagratheaMail::SetTo()` and `SetReplyTo()` with an array kept the array, and `Send()` failed. They store a comma-separated string, and `MagratheaMailSMTP::Send()` adds each address (a comma-separated string works there too). `SetNewEmail()` goes through `SetTo()`, `SetFrom()` and `SetSubject()`. All recipients are in the same message's `To`, so they see each other's address.

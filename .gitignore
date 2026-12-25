@@ -3,6 +3,7 @@ composer.phar
 /vendor/
 
 private.md
+.claude/settings.local.json
 website/
 /index.php
 /index.html

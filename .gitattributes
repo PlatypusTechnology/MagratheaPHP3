@@ -18,6 +18,7 @@
 # agent guides for working on the framework itself
 /CLAUDE.md export-ignore
 /AGENTS.md export-ignore
+/.claude export-ignore
 
 # brand source files
 /assets export-ignore
