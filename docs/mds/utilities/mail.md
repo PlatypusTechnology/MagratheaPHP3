@@ -27,7 +27,7 @@ Email sending with support for both PHP's native `mail()` and SMTP via PHPMailer
 ### Methods
 
 #### `SetTo(string|array $var): MagratheaMail`
-Set the recipient(s). Pass a string address or an array of addresses.
+Set the recipient(s). Pass a string address or an array of addresses. They all go in the same message's `To`, so they see each other.
 
 ```php
 $mail->SetTo("john@example.com");
@@ -35,14 +35,14 @@ $mail->SetTo(["a@example.com", "b@example.com"]);
 ```
 
 #### `SetFrom(string $from, ?string $reply = null): MagratheaMail`
-Set the sender address and optional reply-to.
+Set the sender address and optional reply-to. Without it, a reply-to already set is kept; the default is the sender.
 
 ```php
 $mail->SetFrom("noreply@myapp.com", "support@myapp.com");
 ```
 
 #### `SetReplyTo(string|array $var): MagratheaMail`
-Set only the reply-to address.
+Set only the reply-to address(es).
 
 ```php
 $mail->SetReplyTo("support@myapp.com");
@@ -83,7 +83,7 @@ $mail->Simulate(); // safe for dev/testing
 ```
 
 #### `Validate(): bool`
-Validates that required fields (to, from, subject, message) are set.
+Validates that required fields (to, from, subject) are set. `MagratheaMailSMTP` also requires a message and the SMTP settings.
 
 ```php
 if (!$mail->Validate()) {
@@ -102,10 +102,10 @@ if (!$result) {
 ```
 
 #### `GetError(): string`
-Returns the last error message from a failed send.
+Returns the last error message from a failed send, or an empty string.
 
 #### `GetInfo(): array`
-Returns the current email data as an array (to, from, subject, etc.).
+Returns the current email data as an array (`from`, `to`, `subject`, `message`). `MagratheaMailSMTP` adds the SMTP settings, except the password.
 
 #### `__toString(): string`
 Returns a readable summary of the email object.
@@ -135,51 +135,55 @@ $mail->SetTo("customer@example.com")
 
 For production use, SMTP is more reliable than PHP's native `mail()`.
 
-### Configuration (magrathea.conf)
-
-```ini
-[mail]
-host     = smtp.gmail.com
-port     = 587
-username = myapp@gmail.com
-password = $=SMTP_PASSWORD
-from     = myapp@gmail.com
-```
-
 ### Usage
 
-```php
-use Magrathea\MagratheaMailSMTP;
+SMTP settings are never read from the config automatically: pass them with `SetSMTP()` or `SetSMTPArray()`. The key names in `magrathea.conf` are up to the project:
 
-$mail = new MagratheaMailSMTP();
-$mail->SetTo("customer@example.com")
-     ->SetSubject("Password Reset")
-     ->SetHTMLMessage("<p>Click <a href='...'>here</a> to reset your password.</p>")
-     ->Send();
+```ini
+[production]
+smtp_host = "smtp.gmail.com"
+smtp_port = 587
+smtp_user = "myapp@gmail.com"
+smtp_pass = "$=SMTP_PASSWORD"
 ```
 
-`MagratheaMailSMTP` shares the same fluent interface as `MagratheaMail` but routes delivery through the configured SMTP server using PHPMailer.
+```php
+use Magrathea\Config;
+use Magrathea\Logger;
+use Magrathea\MagratheaMailSMTP;
+
+$config = Config::Instance();
+$mail = new MagratheaMailSMTP();
+$mail->SetSMTP($config->Get("smtp_host"), $config->Get("smtp_port"), $config->Get("smtp_user"), $config->Get("smtp_pass"));
+$mail->SetFrom("noreply@myapp.com")
+     ->SetTo("customer@example.com")
+     ->SetSubject("Password Reset")
+     ->SetHTMLMessage("<p>Click <a href='...'>here</a> to reset your password.</p>");
+if (!$mail->Send()) {
+    Logger::Instance()->Log("Email failed: " . $mail->GetError());
+}
+```
+
+`MagratheaMailSMTP` shares the fluent interface of `MagratheaMail` but sends through the SMTP server using PHPMailer. `Send()` returns `false` when validation fails (`GetError()` says why); a failed connection, login or delivery throws PHPMailer's exception.
 
 ---
 
 ### SMTP Array Configuration
 
-You can also pass SMTP settings directly without relying on config:
+`SetSMTPArray()` takes the settings as an array. `smtp_host`, `smtp_port`, `smtp_username` and `smtp_password` are required.
 
 ```php
 $mail = new MagratheaMailSMTP();
-$mail->smtpArr = [
-    "host"     => "smtp.sendgrid.net",
-    "port"     => 587,
-    "username" => "apikey",
-    "password" => $_ENV["SENDGRID_KEY"],
-    "from"     => "noreply@myapp.com",
-];
-$mail->SetTo("user@example.com")
-     ->SetSubject("Hello!")
-     ->SetHTMLMessage("<p>Hello from SMTP!</p>")
-     ->Send();
+$mail->SetSMTPArray([
+    "smtp_host"       => "smtp.sendgrid.net",
+    "smtp_port"       => 2525,
+    "smtp_username"   => "apikey",
+    "smtp_password"   => $_ENV["SENDGRID_KEY"],
+    "smtp_encryption" => "tls", // optional: "tls" (STARTTLS) or "ssl" (SMTPS)
+]);
 ```
+
+Without `smtp_encryption`, port `587` uses STARTTLS and every other port SMTPS.
 
 ---
 
@@ -208,6 +212,6 @@ $mail->SetTo($user->email)
 ## Notes
 
 - Both classes implement the same fluent interface, making them interchangeable.
-- `Simulate()` is ideal for development — it logs the email data without actually sending.
+- `Simulate()` is ideal for development — `Send()` validates the email and returns `true` without sending or logging it.
 - SMTP is recommended for production to avoid relying on server-level `sendmail` configuration.
-- PHPMailer is bundled as a Composer dependency (`phpmailer/phpmailer ^6.9.1`).
+- PHPMailer is bundled as a Composer dependency (`phpmailer/phpmailer ^6.9.1||^7.4`). Use 7.4 or newer: every 6.x and 7.0–7.3 release has known vulnerabilities. If the project's lock file has an older one, `composer update platypustechnology/magratheaphp` alone keeps it; add `-W`, and check with `composer show phpmailer/phpmailer`.

@@ -24,7 +24,7 @@
 		"php": ">=8.1",
 		"components/jquery": "^3.6",
 		"scssphp/scssphp": "^1.12.0",
-		"phpmailer/phpmailer": "^6.9.1",
+		"phpmailer/phpmailer": "^6.9.1||^7.4",
 		"twbs/bootstrap": "5.2.3",
 		"tedivm/jshrink": "~1.0",
 		"firebase/php-jwt": "^6.10||^7.0"                                                                                                                                                                         

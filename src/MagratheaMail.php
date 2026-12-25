@@ -22,10 +22,10 @@ class MagratheaMail {
 	
 	/**
 	 * if an error happened, it's this way you're gonna get it!
-	 * @return 		string 		error on mail sending or validation error...
+	 * @return 		string 		error on mail sending or validation error (empty when there was none)
 	 */
 	function GetError(): string {
-		return $this->error;
+		return $this->error ?? "";
 	}
 
 	/**
@@ -39,24 +39,24 @@ class MagratheaMail {
 
 	/**
 	 * Who's the guy(s) you have been contacting, huh?
-	 * @param 		string 		$var 		destination e-mail
+	 * @param 		string|array 	$var 		destination e-mail(s): an array is stored as a comma-separated string
 	 * @return 		MagratheaMail			itself
 	 */
 	function SetTo($var): MagratheaMail {
 		if( is_array($var) ){
-			implode(", ", $var);
+			$var = implode(", ", $var);
 		}
 		$this->to = $var;
 		return $this;
 	}
 	/**
 	 * Who should be replied?
-	 * @param 	string 		$var 		e-mail 'reply-to'
+	 * @param 	string|array 	$var 		e-mail(s) 'reply-to': an array is stored as a comma-separated string
 	 * @return 	MagratheaMail			itself
 	 */
 	function SetReplyTo($var): MagratheaMail {
 		if( is_array($var) ){
-			implode(", ", $var);
+			$var = implode(", ", $var);
 		}
 		$this->replyTo = $var;
 		return $this;
@@ -64,16 +64,17 @@ class MagratheaMail {
 	/**
 	 * Who are you pretending to be?
 	 * @param string $from  e-mail 'from'
-	 * @param string $reply e-mail 'reply-to' (same as `setReplyTo`) *optional*
+	 * @param string $reply e-mail 'reply-to' (same as `SetReplyTo()`) *optional*: without it, a reply-to
+	 * 						already set is kept, and the default is the sender
 	 * @return 	MagratheaMail			itself
 	 */	
 	function SetFrom($from, $reply=null): MagratheaMail {
-		$this->from = $from;
-		if( empty($replyTo) ){
-			$this->SetReplyTo($from);
-		} else {
+		if( !empty($reply) ){
 			$this->SetReplyTo($reply);
+		} elseif( empty($this->replyTo) || $this->replyTo === $this->from ){
+			$this->SetReplyTo($from);
 		}
+		$this->from = $from;
 		return $this;
 	}
 	/**
@@ -95,10 +96,7 @@ class MagratheaMail {
 	 * @return 	MagratheaMail					itself
 	 */
 	function SetNewEmail($to, $from, $subject): MagratheaMail {
-		$this->to = $to;
-		$this->from = $from;
-		$this->subject = $subject;
-		return $this;
+		return $this->SetTo($to)->SetFrom($from)->SetSubject($subject);
 	}
 	/**
 	 * Set Message as HTML
@@ -126,7 +124,7 @@ class MagratheaMail {
 	public function Validate(): bool {
 		if( empty($this->to) ){ $this->error="E-mail destination empty!"; return false; }
 		if( empty($this->from) ){ $this->error="E-mail sender empty!"; return false; }
-		if( empty($this->subject) ){ $this->subject=""; return false; }
+		if( empty($this->subject) ){ $this->error="E-mail subject empty!"; return false; }
 		if( empty($this->replyTo) ){ $this->replyTo = $this->from; }
 		return true;
 	}

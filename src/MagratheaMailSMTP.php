@@ -85,16 +85,26 @@ class MagratheaMailSMTP extends MagratheaMail {
 	}
 
 	/**
+	 * PHPMailer takes one address per call
+	 * @param 	string 		$addresses 		comma-separated e-mails
+	 * @return 	array 						each e-mail
+	 */
+	private function SplitAddresses($addresses): array {
+		return array_filter(array_map("trim", explode(",", $addresses)), "strlen");
+	}
+
+	/**
 	 * now we send it!
 	 * @return 	bool 	true on e-mail sent, false if we have any error
 	 */
 	public function Send(): bool {
 		try {
-			if($this->Validate()) {
+			$valid = $this->Validate();
+			if($valid) {
 				$this->LoadSMTP();
 				$this->mail->setFrom($this->from);
-				$this->mail->addReplyTo($this->replyTo);
-				$this->mail->addAddress($this->to);
+				foreach($this->SplitAddresses($this->replyTo) as $address) $this->mail->addReplyTo($address);
+				foreach($this->SplitAddresses($this->to) as $address) $this->mail->addAddress($address);
 				$this->mail->isHTML(true);
 				$this->mail->Subject = $this->subject;
 				$this->mail->Body = $this->htmlMessage;
@@ -106,7 +116,7 @@ class MagratheaMailSMTP extends MagratheaMail {
 			if ($successMail) {
 				return true;
 			} else {
-				$this->error = isset($this->mail) ? $this->mail->ErrorInfo : $this->error;
+				if($valid) $this->error = $this->mail->ErrorInfo;
 				Debugger::Instance()->Add("Error sending email to ".$this->to.": ".$this->error);
 				return false;
 			}
@@ -116,15 +126,16 @@ class MagratheaMailSMTP extends MagratheaMail {
 	}
 
 	/**
-	 * returns info about the e-mail
+	 * returns info about the e-mail and the SMTP settings, without the password
 	 * @return array	info
 	 */
 	public function GetInfo(): array {
-		$info = parent::GetInfo();
-		return [
-			...$info,
-			...$this->smtpArr,
+		$info = [
+			...parent::GetInfo(),
+			...($this->smtpArr ?? []),
 		];
+		unset($info["smtp_password"]);
+		return $info;
 	}
 
 }
