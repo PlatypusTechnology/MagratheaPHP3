@@ -21,10 +21,12 @@ class TestsManager extends \Magrathea\Singleton {
 
 	/**
 	 * tests format:
-	 * [ "name", "folders", "success", "result" ]
+	 * [ "name", "folders", "config" (only when given to AddTest()) ]
 	 */
 	private $tests = [];
 	private $phpunit;
+	/** exit code of the last command: `Execute()` sets it */
+	protected ?int $exitCode = null;
 
 	public static function TestFolderPrint($path) {
 		$folders = explode('/', $path);
@@ -62,31 +64,65 @@ class TestsManager extends \Magrathea\Singleton {
 	}
 
 	/**
-	 * Gets the command that runs PHPUnit, with the framework's bootstrap
-	 * @param boolean $debug	should include debug param
-	 * @return string 		command, arguments escaped
-	 * @throws MagratheaException 	PHPUnit not found
+	 * PHP's binaries folder
+	 * @return string 		folder path
 	 */
-	private function GetPhar($debug=false): string {
+	protected function PhpBinDir(): string {
+		return PHP_BINDIR;
+	}
+
+	/**
+	 * Gets the PHP that runs PHPUnit: the CLI installed with the PHP running now, or whatever `php` is in the PATH.
+	 * Not `PHP_BINARY`: under a web server it can be empty, or php-fpm.
+	 * @return string 		file path, or "php"
+	 */
+	private function GetPhpBinary(): string {
+		$php = $this->PhpBinDir()."/php";
+		return (is_file($php) && is_executable($php)) ? $php : "php";
+	}
+
+	/**
+	 * Gets the command that runs PHPUnit: with the suite's own config, or else with the framework's bootstrap
+	 * @param boolean 		$debug		should include debug param
+	 * @param string|null 	$config		the suite's `phpunit.xml`
+	 * @return string 		command, arguments escaped
+	 * @throws MagratheaException 	PHPUnit or the config not found
+	 */
+	private function GetPhar($debug=false, ?string $config=null): string {
 		// PHP's messages go to stderr (Execute() merges it into the output): on stdout, the first one (PHPUnit 10's
 		// phar prints deprecations while it loads, on PHP 8.4+) counts as headers sent, and every later
 		// http_response_code() in the tests fails and reads back false
-		$pharCommand = "php -d display_errors=stderr ".escapeshellarg($this->GetPhpUnit());
+		$pharCommand = escapeshellarg($this->GetPhpBinary())." -d display_errors=stderr ".escapeshellarg($this->GetPhpUnit());
 		if($debug) {
 			$pharCommand .= " --testdox";
 		}
-		$pharCommand .= " --bootstrap ".escapeshellarg(__DIR__."/phpUnitBootstrap.php");
+		if($config !== null) {
+			// no --bootstrap: it would replace the config's own
+			if(!is_file($config)) throw new MagratheaException("PHPUnit config not found: ".$config);
+			$pharCommand .= " -c ".escapeshellarg(realpath($config));
+		} else {
+			$pharCommand .= " --bootstrap ".escapeshellarg(__DIR__."/phpUnitBootstrap.php");
+		}
 		$pharCommand .= $this->GetRunExtras();
 		return $pharCommand;
 	}
 
+	/**
+	 * Gets a `--cache-result-file` option. The runner doesn't use it: PHPUnit 11 refuses the option.
+	 * @deprecated 3.0.4 	`GetRunExtras()` passes `--do-not-cache-result`, will be removed in 4.0
+	 * @return string 		option, escaped
+	 */
 	public function GetCacheDestination(): string {
 		$destination = realpath(__DIR__."/../../../cache/")."/.phpunit.result.cache";
 		return "--cache-result-file=".escapeshellarg($destination);
 	}
 
+	/**
+	 * Gets the options every run has
+	 * @return string 		options, with a leading space
+	 */
 	public function GetRunExtras(): string {
-		return " --display-deprecations --display-warnings --display-notices --display-errors ".$this->GetCacheDestination();
+		return " --display-deprecations --display-warnings --display-notices --display-errors --do-not-cache-result";
 	}
 
 	public function AddMagrathaTests() {
@@ -104,16 +140,20 @@ class TestsManager extends \Magrathea\Singleton {
 	 * Add custom test
 	 * @param 	array		$folders 	folders
 	 * @param 	string 	$name			name (default: the first folder's name)
+	 * @param 	string|null 	$config		path of the `phpunit.xml` these folders run with: its bootstrap and settings
+	 * 									apply, instead of the framework's bootstrap. Checked when running, not here
 	 * @return 	TestsManager  		itself
 	 */
-	public function AddTest(array $folders, $name=null): TestsManager {
+	public function AddTest(array $folders, $name=null, ?string $config=null): TestsManager {
 		if(empty($name)) {
 			$name = basename(rtrim($folders[0] ?? "", "/"));
 		}
-		array_push($this->tests, [
+		$test = [
 			'name' => $name,
 			'folders' => $folders,
-		]);
+		];
+		if($config !== null) $test['config'] = $config;
+		$this->tests[] = $test;
 		return $this;
 	}
 
@@ -126,18 +166,37 @@ class TestsManager extends \Magrathea\Singleton {
 	}
 
 	/**
-	 * Run all the tests: every folder of every registered test, in the order they were added
+	 * Run all the tests: every folder of every registered test, in the order they were added, each with its own
+	 * test's config. Paths and configs are checked before the first one runs.
+	 * `GetExitCode()` is then the highest of the runs' exit codes: 0 only if all of them passed.
 	 * @param 	boolean		$debug		is this a full debug? (TODO)
 	 * @return 	array			response (every folder's response, one after the other)
+	 * @throws 	MagratheaException	invalid test path, or PHPUnit or a config not found
 	 */
 	public function RunAllTests($debug=false): array {
-		$response = [];
+		$this->exitCode = null;
+		$commands = [];
 		foreach($this->tests as $test) {
 			foreach($test["folders"] as $folder) {
-				array_push($response, ...$this->RunFolder($folder, $debug));
+				$commands[] = $this->GetPhar($debug, $test["config"] ?? null)." ".escapeshellarg($this->GetTestFolder($folder));
 			}
 		}
+		$response = [];
+		$exitCode = null;
+		foreach($commands as $command) {
+			array_push($response, ">> $ ".$command, ...$this->Execute($command));
+			if($this->exitCode !== null) $exitCode = max($exitCode ?? 0, $this->exitCode);
+		}
+		$this->exitCode = $exitCode;
 		return $response;
+	}
+
+	/**
+	 * Gets PHPUnit's exit code for the last `Run*()` call: 0 when the tests passed
+	 * @return 	int|null		exit code; null if nothing ran (no call yet, no tests, or the call threw)
+	 */
+	public function GetExitCode(): ?int {
+		return $this->exitCode;
 	}
 
 	/**
@@ -160,6 +219,28 @@ class TestsManager extends \Magrathea\Singleton {
 			}
 		}
 		throw new MagratheaException("invalid test path");
+	}
+	/**
+	 * Gets the config of the registered folder that contains a path: the most specific folder, if several do.
+	 * If the same folder was registered more than once, the first entry with a config counts.
+	 * @param 	string 		$realPath		real path, already checked (see `GetPathInTestFolders()`)
+	 * @return 	string|null		config path, as given to `AddTest()`; null if the folder has none
+	 */
+	private function GetConfigFor(string $realPath): ?string {
+		$config = null;
+		$length = -1;
+		foreach($this->tests as $test) {
+			foreach($test["folders"] as $folder) {
+				$root = realpath($folder);
+				if(!$root) continue;
+				if($realPath !== $root && !str_starts_with($realPath, rtrim($root, "/")."/")) continue;
+				if(strlen($root) > $length || (strlen($root) === $length && $config === null)) {
+					$length = strlen($root);
+					$config = $test["config"] ?? null;
+				}
+			}
+		}
+		return $config;
 	}
 	/**
 	 * Gets the real path of a registered test folder, or of a folder inside one
@@ -185,13 +266,14 @@ class TestsManager extends \Magrathea\Singleton {
 	}
 
 	/**
-	 * Runs a shell command, its stderr merged into the output (PHP's messages go there: see `GetPhar()`)
+	 * Runs a shell command, its stderr merged into the output (PHP's messages go there: see `GetPhar()`),
+	 * and keeps its exit code for `GetExitCode()`
 	 * @param 	string 		$command	command, arguments already escaped
 	 * @return 	array			output lines, stdout and stderr
 	 */
 	protected function Execute(string $command): array {
 		$output = [];
-		exec($command." 2>&1", $output);
+		exec($command." 2>&1", $output, $this->exitCode);
 		return $output;
 	}
 
@@ -200,11 +282,12 @@ class TestsManager extends \Magrathea\Singleton {
 	 * @param 	string 		$folder		full path of folder: a registered test folder, or a folder inside one
 	 * @param 	boolean		$debug		is this a full debug? (TODO)
 	 * @return 	array			response
-	 * @throws 	MagratheaException	invalid test path, or PHPUnit not found
+	 * @throws 	MagratheaException	invalid test path, or PHPUnit or the config not found
 	 */
 	public function RunFolder($folder, $debug=false): array {
+		$this->exitCode = null;
 		$folder = $this->GetTestFolder($folder);
-		$command = $this->GetPhar($debug)." ".escapeshellarg($folder);
+		$command = $this->GetPhar($debug, $this->GetConfigFor($folder))." ".escapeshellarg($folder);
 		if($debug) {
 //			$command .= " --debug";
 		}
@@ -216,11 +299,12 @@ class TestsManager extends \Magrathea\Singleton {
 	 * @param 	string 		$file			full path of file: a `*Test.php` file inside a registered test folder
 	 * @param 	boolean		$debug		is this a full debug? (TODO)
 	 * @return 	array			response
-	 * @throws 	MagratheaException	invalid test path, or PHPUnit not found
+	 * @throws 	MagratheaException	invalid test path, or PHPUnit or the config not found
 	 */
 	public function RunFile($file, $debug=true): array {
+		$this->exitCode = null;
 		$file = $this->GetTestFile($file);
-		$command = $this->GetPhar($debug)." ".escapeshellarg($file);
+		$command = $this->GetPhar($debug, $this->GetConfigFor($file))." ".escapeshellarg($file);
 		return [">> $ ".$command, ...$this->Execute($command)];
 	}
 
@@ -230,14 +314,15 @@ class TestsManager extends \Magrathea\Singleton {
 	 * @param 	string 		$fn				full name of function (letters, digits and `_` only)
 	 * @param 	boolean		$debug		is this a full debug? (TODO)
 	 * @return 	array			response
-	 * @throws 	MagratheaException	invalid test path or function name, or PHPUnit not found
+	 * @throws 	MagratheaException	invalid test path or function name, or PHPUnit or the config not found
 	 */
 	public function RunFunction($file, $fn, $debug=true): array {
+		$this->exitCode = null;
 		$file = $this->GetTestFile($file);
 		if(!is_string($fn) || !preg_match('/^\w+$/', $fn)) {
 			throw new MagratheaException("invalid test function");
 		}
-		$command = $this->GetPhar($debug);
+		$command = $this->GetPhar($debug, $this->GetConfigFor($file));
 		$command .= " --filter ".escapeshellarg($fn)." ".escapeshellarg($file);
 		if ($debug) {
 			$debugCommand = ">> $ ".$command;

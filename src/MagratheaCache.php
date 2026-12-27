@@ -82,8 +82,9 @@ class MagratheaCache extends Singleton {
 	 */
 	public function Cache(string $name, $data=null) {
 		if($this->bypass) return false;
-		$cacheActive = Config::Instance()->Get("no_cache");
-		if(!empty($cacheActive) && $cacheActive == true) return false;
+		// "false", "0", "no", "off" and "" keep the cache on (a plain `if` takes "false" for true); anything else turns it off
+		$noCache = filter_var(Config::Instance()->Get("no_cache"), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+		if($noCache !== false) return false;
 		$this->cacheName = $this->CreateHandle($name, $data);
 		$this->saveCache = true;
 		$this->LookForFile();

@@ -117,6 +117,11 @@ if(@$_POST["magrathea-action"] === "config-save") {
 		<div class="card-body config-form">
 			<div class="row">
 				<div class="col-6 offset-2">
+				<p class="text-muted">
+					Values are saved as text, exactly as typed. To turn off a flag that the app checks with a plain
+					<code>if</code>, leave it empty: the text <code>false</code> counts as true there.<br/>
+					Saving rewrites the whole file: comments in it are lost.
+				</p>
 				<?php
 					// reserved names (the form's own fields, written by 2.3.0 to 3.0.1) aren't shown: a save drops them
 					$configFormData = $configEditor->Fields($activeEnvName);

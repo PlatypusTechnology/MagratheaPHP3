@@ -339,7 +339,7 @@ PHP,
 	backups_path = "/var/www/my-app/backups"
 	timezone = "America/Sao_Paulo"
 	app_url = "http://localhost:8080"
-	jwt_key = "a-very-long-random-string-here"
+	jwt_key = "a-very-long-random-string-here-at-least-32-bytes-for-php-jwt-7"
 	bootstrap_unlocked = true
 
 [production]

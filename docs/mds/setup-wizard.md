@@ -132,9 +132,8 @@ under `magRoot`) and `jwt_key` (default: `bin2hex(random_bytes(32))`). The secti
 `bootstrap_unlocked = true`.
 
 Validation, server side:
-- `ConfigFile::IsStorable()`: `Save()` wraps values in `"…"` without escaping, and the INI parser
-  expands `${…}` and reads `yes`/`no`/`true`/`false`/`0` as booleans. A value with `"`, a line break, or
-  one that wouldn't read back the same, is refused;
+- `ConfigFile::IsStorable()`: a value with a line break is refused. Anything else is saved as typed: `"` and
+  `${…}` are escaped, and `yes`, `no`, `true`, `false` and `0` are text;
 - the timezone must be in the list; the port 1–65535 or empty; `app_url` `http(s)://…` or empty;
 - `db_host`, `db_name` and `db_user` all set, or none (a project without a database);
 - the environment: letters, digits, `_` and `-`, not `general`.

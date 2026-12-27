@@ -238,6 +238,9 @@ class MagratheaApiTest extends \PHPUnit\Framework\TestCase {
 			$trace = $response["data"]["stacktrace"];
 			$this->assertNotEmpty($trace, $method);
 			foreach($trace as $frame) {
+				// PHP keeps the included path in these frames' args, even with DEBUG_BACKTRACE_IGNORE_ARGS:
+				// Composer's vendor/bin/phpunit includes the real binary
+				if(!isset($frame["class"]) && in_array($frame["function"], ["include", "include_once", "require", "require_once"], true)) continue;
 				$this->assertArrayNotHasKey("args", $frame, $method);
 			}
 			$this->assertEquals($method, $trace[0]["function"]);

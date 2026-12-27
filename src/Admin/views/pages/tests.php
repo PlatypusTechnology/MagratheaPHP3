@@ -10,6 +10,13 @@ $adminElements->Header($pageTitle);
 
 $tests = $testManager->GetTests();
 
+$phpUnitError = null;
+try {
+	$testManager->GetPhpUnit();
+} catch(\Magrathea\Exceptions\MagratheaException $ex) {
+	$phpUnitError = $ex->getMessage();
+}
+
 ?>
 <style>
 .ul-files {
@@ -20,22 +27,22 @@ $tests = $testManager->GetTests();
 
 <div class="container">
 
+	<?php if($phpUnitError) $adminElements->Alert(htmlspecialchars($phpUnitError), "danger", false); ?>
+
 	<div class="card">
 		<div class="card-header">
-			Instalation
+			All tests
 			<div class="card-close" aria-label="Close" onclick="closeCard(this);">&times;</div>
 		</div>
 		<div class="card-body">
 			<div class="row">
-				<div class="col-12">
-					Composer <b>Codeception</b> Installation: <br/>
-					<pre class="code">composer require "codeception/codeception" --dev</pre>
-
+				<div class="col-4">
+					<?php $adminElements->Button("Run all", "callRunAll('#test-results-all');", 'btn-primary w-100'); ?>
 				</div>
+				<div class="col-8" id="test-results-all"></div>
 			</div>
 		</div>
 	</div>
-
 
 	<?php
 	$i=0;
@@ -52,10 +59,10 @@ $tests = $testManager->GetTests();
 				<div class="row">
 					<div class="col-4">
 						<?php 
-						foreach($test["folders"] as $folder) {
-							$filesContainer = "files-folder-".$i;
+						foreach(array_values($test["folders"]) as $n => $folder) {
+							$filesContainer = "files-folder-".$i."-".$n;
 							$folderName = $testManager::TestFolderPrint($folder);
-							$folderClick = 'viewFolder("'.$folder.'", "'.$i.'");';
+							$folderClick = 'viewFolder("'.$folder.'", "'.$resultContainer.'", "#'.$filesContainer.'");';
 							$adminElements->Button('+', $folderClick, 'btn-action btn-primary');
 							?>
 								<b><?=$folderName?></b>
@@ -82,6 +89,9 @@ $tests = $testManager->GetTests();
 		return callAction("test-run", "POST", data)
 			.then(rs => showOn(containerShow, rs) );
 	}
+	function callRunAll(containerShow) {
+		callTestRun({ all: 1 }, containerShow);
+	}
 	function callRunFolder(folder, containerShow) {
 		callTestRun({ folder }, containerShow);
 	}
@@ -91,10 +101,9 @@ $tests = $testManager->GetTests();
 	function callRunFunction(file, fn, containerShow) {
 		callTestRun({ file, fn }, containerShow);
 	}
-	function viewFolder(folder, containerId) {
-		let resultContainer = 'test-results-'+containerId;
+	function viewFolder(folder, resultContainer, containerShow) {
 		callAction("test-view-folder", "POST", { folder, container: resultContainer })
-			.then(rs => showOn('#files-folder-'+containerId, rs) );
+			.then(rs => showOn(containerShow, rs) );
 	}
 	function viewFile(file, resultContainer, containerShow) {
 		callAction("test-view-methods", "POST", { file, container: resultContainer })

@@ -83,7 +83,7 @@ use Magrathea\Config;
 
 Config::Instance()->SetConfig([
     "general" => ["use_environment" => "test"],
-    "test"    => ["db_host" => "localhost", "db_name" => "test_db", "jwt_key" => "test-secret"],
+    "test"    => ["db_host" => "localhost", "db_name" => "test_db", "jwt_key" => "a-test-only-secret-of-32-bytes-or-more"],
 ])->SetEnvironment("test");
 
 Config::Instance()->Get("db_name"); // "test_db"
@@ -269,17 +269,25 @@ class MailTest extends TestCase {
 ## TestsManager (the admin's Tests page)
 
 `TestsManager` is a singleton behind the admin's "Tests" page: it lists test folders, their `*Test.php` files
-and their `test*` methods, and runs them by shelling out to PHPUnit with `phpUnitBootstrap.php`. It's not an
-assertion library, and it doesn't run anything by itself.
+and their `test*` methods, and runs them by shelling out to PHPUnit, with the suite's own `phpunit.xml` or with
+`phpUnitBootstrap.php`. It's not an assertion library, and it doesn't run anything by itself.
 
 **Which PHPUnit** (`GetPhpUnit()`): the project's `vendor/bin/phpunit` (`composer require --dev phpunit/phpunit`,
 10.5 or later: the runner passes its `--display-*` options), else the `phpunit.phar` at the root of a framework
 checkout. The Composer package doesn't ship the phar (since 3.0). With neither, running a test throws
 `MagratheaException("PHPUnit not found: …")`, which the Tests page shows; listing tests still works.
 
-**The command** is `php -d display_errors=stderr <phpunit> --bootstrap phpUnitBootstrap.php …`, and the
-output lines it returns are stdout and stderr together (`2>&1`), so PHP's messages still show on the page.
-They don't go to stdout because, in the CLI, the first byte there counts as headers sent: one deprecation
+**Which bootstrap.** By default a suite runs with the framework's `phpUnitBootstrap.php`, which knows nothing
+about your app: tests that need your autoloader, config or database fail with "Class not found" or similar. Pass
+your `phpunit.xml` as `AddTest()`'s third argument (3.0.4+) and the suite runs with `-c <config>` and no
+`--bootstrap`, so the config's bootstrap and settings apply. The config must name a bootstrap: without one,
+PHPUnit loads none.
+
+**The command** is `<php> -d display_errors=stderr <phpunit> (-c <config> | --bootstrap phpUnitBootstrap.php) …`,
+where `<php>` is `PHP_BINDIR."/php"` if it's executable, else the `php` in the PATH (3.0.4+; it was always the
+latter, which on shared hosting can be another version). It passes `--do-not-cache-result`, so runs from the page
+leave no result cache. The output lines it returns are stdout and stderr together (`2>&1`), so PHP's messages
+still show on the page. They don't go to stdout because, in the CLI, the first byte there counts as headers sent: one deprecation
 printed early (PHPUnit 10's phar on PHP 8.4+ prints several while it loads) makes every later
 `http_response_code()` in the tests fail and read back `false`. Run your own suite with the same flag.
 
@@ -287,19 +295,28 @@ printed early (PHPUnit 10's phar on PHP 8.4+ prints several while it loads) make
 use Magrathea\Tests\TestsManager;
 
 // e.g. in your Admin subclass, so the folder shows up on the Tests page
-TestsManager::Instance()->AddTest([__DIR__ . "/../tests"], "App tests");
+TestsManager::Instance()->AddTest([__DIR__ . "/../tests"], "App tests", __DIR__ . "/../phpunit.xml");
 
 // the same calls the Tests page makes
 $output = TestsManager::Instance()->RunAllTests();                                  // every registered folder
 $output = TestsManager::Instance()->RunFolder(__DIR__ . "/../tests");             // array of output lines
 $output = TestsManager::Instance()->RunFile(__DIR__ . "/../tests/OrderTest.php");
 $output = TestsManager::Instance()->RunFunction(__DIR__ . "/../tests/OrderTest.php", "testTotal");
+$passed = TestsManager::Instance()->GetExitCode() === 0;                          // of the last call
 ```
 
-- `AddTest(array $folders, $name = null)`: without `$name`, the test is named after its first folder
+- `AddTest(array $folders, $name = null, ?string $config = null)`: without `$name`, the test is named after its first folder
   (`"/app/tests/models"` → `"models"`). Before 2.4.0 it read an undefined variable and got an empty name.
+  `$config` applies to every run method. `RunFolder()`, `RunFile()` and `RunFunction()` use the config of the
+  registered folder that contains the path, the most specific one if several do (if that one has no config, none is
+  used). If the same folder is registered twice, the entry with a config wins. A config that doesn't exist
+  throws `MagratheaException("PHPUnit config not found: …")` when running; listing tests still works.
 - `RunAllTests()` runs every folder of every registered test, in the order they were added, and returns all
-  their output lines (`RunFolder()`'s, one folder after the other). Before 2.4.0 it did nothing.
+  their output lines (`RunFolder()`'s, one folder after the other). Before 2.4.0 it did nothing. Every path and config is checked before the first
+  folder runs. It's the page's "Run all" button.
+- `GetExitCode()` (3.0.4+) is PHPUnit's exit code for the last run: `0` when it passed, `null` when nothing ran.
+  After `RunAllTests()` it's the highest one, so `0` means that every folder passed. The page's pass/fail badge
+  comes from it.
 - `AddMagrathaTests()` (sic) registers the framework's own suites; `Admin` calls it on start.
 - The commands need `exec()` and a PHPUnit (see above).
 - **Only registered folders (2.4.0+).** `RunFolder()` and `GetTestsFromFolder()` take a registered test folder

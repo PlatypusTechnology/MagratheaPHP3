@@ -227,7 +227,7 @@ class Steps {
 			}
 			$value = $key === "db_pass" ? $value : trim($value);
 			if(!ConfigFile::IsStorable($value)) {
-				$errors[$key] = "Can't be stored as written: no `\"`, line breaks or `\${…}`; `yes`, `no`, `true`, `false` and `0` read back as booleans.";
+				$errors[$key] = "Can't be stored as written: no line breaks.";
 				continue;
 			}
 			$values[$key] = $value;
@@ -259,7 +259,7 @@ class Steps {
 		$general = $all["general"] ?? [];
 		if(!$exists) $general["use_environment"] = $environment;
 		$section = array_merge($current, $values);
-		$section["bootstrap_unlocked"] = "true";
+		$section["bootstrap_unlocked"] = true;
 		$all = ["general" => $general] + $all;
 		$all[$environment] = $section;
 		$this->ConfigFile()->SetConfig($all)->Save();

@@ -177,7 +177,7 @@ $token = $this->jwtEncode([
 ```ini
 ; magrathea.conf
 [dev]
-    jwt_key = "a-very-long-random-string-here"
+    jwt_key = "a-very-long-random-string-here-at-least-32-bytes-for-php-jwt-7"
 
 [production]
     jwt_key = "$=JWT_SECRET"
