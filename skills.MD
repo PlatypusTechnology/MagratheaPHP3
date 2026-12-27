@@ -129,7 +129,7 @@ Sections are named by **environment**, not by topic. `[general]` holds cross-env
 	backups_path = "../backups"
 	timezone = "America/Sao_Paulo"
 	app_url = "http://localhost:8080"
-	jwt_key = "a-very-long-random-string-here"
+	jwt_key = "a-very-long-random-string-here-at-least-32-bytes-for-php-jwt-7"
 
 [production]
 	db_host = "db.prod.server"
@@ -166,6 +166,8 @@ $prodHost = Config::Instance()->GetConfig("production/db_host");
 $env = Config::Instance()->GetConfigSection(Config::Instance()->GetEnvironment());
 echo $env["db_host"];
 ```
+
+**Flags are text:** a quoted `"false"` (or one saved from the admin's Configuration File page) is a non-empty string, true for a plain `if`. Read flags with `filter_var(Config::Instance()->Get("my_flag"), FILTER_VALIDATE_BOOLEAN)`.
 
 `Get()` and `GetConfig()` resolve `$=ENV_VAR` values; `GetConfigSection()` returns them raw.
 
@@ -1200,13 +1202,22 @@ class MyTest extends TestCase {
         // same shape as magrathea.conf: [general] + one flat environment section
         Config::Instance()->SetConfig([
             "general" => ["use_environment" => "test"],
-            "test"    => ["db_host" => "localhost", "db_name" => "test", "jwt_key" => "test-secret"],
+            "test"    => ["db_host" => "localhost", "db_name" => "test", "jwt_key" => "a-test-only-secret-of-32-bytes-or-more"],
         ])->SetEnvironment("test");
     }
 }
 ```
 
 `Logger` writes nothing while the environment is `test`.
+
+### The admin's Tests page
+
+Register the app's suite in the `Admin` subclass's `Initialize()`, **with its `phpunit.xml`** (3.0.4+). Without it, the
+page uses the framework's bootstrap, which doesn't load the app:
+
+```php
+\Magrathea\Tests\TestsManager::Instance()->AddTest([__DIR__."/../../tests"], "App", __DIR__."/../../phpunit.xml");
+```
 
 ---
 

@@ -692,17 +692,39 @@ class bootstrapTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame("app_db", $config["dev"]["db_name"]);
 	}
 
+	function testSavingChangesNoOtherValue() {
+		TestsHelper::Print("testing the Configuration step and Finish leave \"false\", \"0\", \"no\"... as they are, in every section...");
+		$words = ["simulate" => "false", "w_true" => "true", "w_yes" => "yes", "w_no" => "no", "w_zero" => "0", "quote" => "se\\\"cret", "literal" => "\\\${HOME}"];
+		$this->WriteConfig(["dev" => ["bootstrap_unlocked" => true] + $words, "production" => ["bootstrap_unlocked" => true] + $words]);
+		$words = ["quote" => "se\"cret", "literal" => "\${HOME}"] + $words;
+		$this->assertEquals($words, array_intersect_key($this->ReadConfig()["dev"], $words));
+		$this->VerifiedSession();
+		$rs = $this->Start()->Steps()->SaveConfiguration($this->ValidConfigForm());
+		$this->assertTrue($rs["saved"], json_encode($rs["errors"]));
+		$config = $this->ReadConfig();
+		$this->assertEquals($words, array_intersect_key($config["dev"], $words));
+		$this->assertEquals($words, array_intersect_key($config["production"], $words));
+		$rs = $this->Start()->Steps()->SaveConfiguration($this->ValidConfigForm(["db_pass" => "p\"\${x}"]));
+		$this->assertTrue($rs["saved"], json_encode($rs["errors"]));
+		$this->assertSame("p\"\${x}", $this->ReadConfig()["dev"]["db_pass"], "saved as typed");
+
+		$this->Start()->Steps()->Finish(true);
+		$config = $this->ReadConfig();
+		$this->assertEquals($words, array_intersect_key($config["dev"], $words));
+		$this->assertEquals($words, $config["production"]);
+	}
+
 	function testValuesThatCantBeStoredAreRejected() {
-		TestsHelper::Print("testing the Configuration step rejects \", line breaks and values that don't read back...");
+		TestsHelper::Print("testing the Configuration step rejects line breaks and values that aren't text...");
 		$this->VerifiedSession();
 		$steps = $this->Start()->Steps();
-		foreach(["db_pass" => "a\"b", "db_name" => "a\nb", "db_user" => "a\rb", "app_url" => "https://x/\${HOME}", "db_host" => "yes", "jwt_key" => ["x"]] as $field => $value) {
+		foreach(["db_pass" => "a\nb", "db_name" => "a\nb", "db_user" => "a\rb", "jwt_key" => ["x"]] as $field => $value) {
 			$rs = $steps->SaveConfiguration($this->ValidConfigForm([$field => $value]));
 			$this->assertFalse($rs["saved"], $field);
 			$this->assertArrayHasKey($field, $rs["errors"], $field);
 			$this->assertFileDoesNotExist($this->root."/configs/magrathea.conf", $field);
 		}
-		$this->assertSame("a\"b", $steps->SaveConfiguration($this->ValidConfigForm(["db_pass" => "a\"b"]))["values"]["db_pass"], "the password is sent back as typed");
+		$this->assertSame("a\nb", $steps->SaveConfiguration($this->ValidConfigForm(["db_pass" => "a\nb"]))["values"]["db_pass"], "the password is sent back as typed");
 	}
 
 	function testOtherInvalidValues() {

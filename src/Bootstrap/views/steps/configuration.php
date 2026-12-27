@@ -34,7 +34,7 @@ $input = function(string $key, string $hint = "") use ($data, $values, $errors, 
 		<?php } ?>
 		The section gets <code>bootstrap_unlocked = true</code>, so the next steps can open; <b>Finish</b> removes it (outside <code>dev</code>, where you may keep it).
 	</p>
-	<p class="muted">Values can't contain <code>"</code> or line breaks. Saving rewrites the file: comments in it are lost.</p>
+	<p class="muted">Saving rewrites the file: comments in it are lost.</p>
 
 	<form method="post" action="<?=$h($wizard->GetStepLink("configuration"))?>">
 		<?=$csrfField()?>

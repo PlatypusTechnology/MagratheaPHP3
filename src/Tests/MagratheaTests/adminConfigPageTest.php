@@ -179,7 +179,7 @@ INI;
 	function testUnstorableChangedValuesAreRefused() {
 		TestsHelper::Print("testing a Config save refuses a changed value the file can't hold, naming the key, writing nothing...");
 		$editor = $this->Editor();
-		foreach(['se"cret', "se\ncret", "se\rcret", '${HOME}', "yes", "no", "true", "false", "0"] as $value) {
+		foreach(["se\ncret", "se\rcret", "se\"\ncret"] as $value) {
 			try {
 				$editor->Save("production", $this->ProductionPost(["db_name" => "app2", "db_host" => $value]));
 				$this->fail("saved ".var_export($value, true));
@@ -188,23 +188,69 @@ INI;
 			}
 			$this->assertSame(self::DAMAGED, file_get_contents($this->file), var_export($value, true));
 		}
-		// what the file reads back as a boolean saves as it is: "1", and "" (written as `key = `)
+		// anything else is text, saved as typed: words that look like booleans, quotes, `${…}`
+		foreach(["yes", "no", "true", "false", "0", 'se"cret', '${HOME}'] as $value) {
+			$editor->Save("production", $this->ProductionPost(["db_host" => $value]));
+			$this->assertSame($value, $this->ReadFile()["production"]["db_host"]);
+		}
 		$saved = $editor->Save("production", $this->ProductionPost(["db_host" => "1", "db_name" => ""]));
 		$this->assertSame(["db_host", "db_name"], $saved["changed"]);
 		$this->assertSame(["db_host" => "1", "db_name" => ""], $this->ReadFile()["production"]);
 	}
 
+	function testSavingAKeyChangesNoOtherValueInAnySection() {
+		TestsHelper::Print("testing a Config save of one key leaves every other \"false\", \"0\", \"no\"... in the file as it is...");
+		$words = "\tsimulate = \"false\"\n\tw_true = \"true\"\n\tw_yes = \"yes\"\n\tw_no = \"no\"\n\tw_zero = \"0\"\n";
+		file_put_contents($this->file, "[general]\n\tuse_environment = \"production\"\n"
+			."[production]\n\tdb_name = \"app\"\n".$words."[staging]\n".$words);
+		$before = $this->ReadFile();
+		$this->assertSame("false", $before["production"]["simulate"]);
+		// as the browser does: every field of the section is posted
+		$saved = $this->Editor()->Save("production", ["db_name" => "app2"] + $before["production"]);
+		$this->assertSame(["db_name"], $saved["changed"]);
+		$after = $this->ReadFile();
+		$this->assertSame("false", $after["production"]["simulate"]);
+		$this->assertSame("false", $after["staging"]["simulate"]);
+		$before["production"]["db_name"] = "app2";
+		$this->assertSame($before, $after);
+	}
+
+	function testAnArrayKeyIsShownReadOnlyAndKept() {
+		TestsHelper::Print("testing a Config save keeps a key with several values (`key[] = ...`), whatever its box posts...");
+		file_put_contents($this->file, "[general]\n\tuse_environment = \"production\"\n[production]\n\tdb_name = \"app\"\n\thosts[] = \"a\"\n\thosts[] = \"0\"\n");
+		$_GET["env"] = "production";
+		$output = $this->RenderPage();
+		$this->assertMatchesRegularExpression('/<input type="text" readonly name="hosts"[^>]*value="a, 0"/', $output);
+		$saved = $this->Editor()->Save("production", ["db_name" => "app2", "hosts" => "a, 0"]);
+		$this->assertSame(["db_name"], $saved["changed"]);
+		$this->assertSame(["db_name" => "app2", "hosts" => ["a", "0"]], $this->ReadFile()["production"]);
+	}
+
+	function testPageSaysValuesAreText() {
+		TestsHelper::Print("testing the Config page says values are saved as text, and that a save loses the comments...");
+		$_GET["env"] = "production";
+		$this->assertStringContainsString("Values are saved as text, exactly as typed", $output = $this->RenderPage());
+		$this->assertStringContainsString("comments in it are lost", $output);
+	}
+
+	function testUnchangedQuotesAndLiteralsAreKept() {
+		TestsHelper::Print("testing a Config save keeps a hand-written value with a quote or a literal \${...}, anywhere in the file...");
+		file_put_contents($this->file, self::DAMAGED."[mail]\n\tsmtp_pass = 'se\"cret'\n\tliteral = '\${HOME}'\n");
+		$this->Editor()->Save("production", $this->ProductionPost(["db_name" => "app2"]));
+		$this->assertSame(["smtp_pass" => 'se"cret', "literal" => '${HOME}'], $this->ReadFile()["mail"]);
+		$this->assertSame("app2", $this->ReadFile()["production"]["db_name"]);
+	}
+
 	function testAValueThatWouldBreakTheFileIsRefusedEvenUnchanged() {
-		TestsHelper::Print("testing a Config save refuses to rewrite a hand-written value with a quote, anywhere in the file...");
-		$handWritten = self::DAMAGED."[mail]\n\tsmtp_pass = 'se\"cret'\n";
+		TestsHelper::Print("testing a Config save refuses to rewrite a value the file can't hold, anywhere in it...");
+		$handWritten = self::DAMAGED."[mail]\n\tsmtp_pass = 'se\"\ncret'\n";
 		file_put_contents($this->file, $handWritten);
-		$this->assertSame('se"cret', $this->ReadFile()["mail"]["smtp_pass"]);
+		$this->assertSame("se\"\ncret", $this->ReadFile()["mail"]["smtp_pass"]);
 		try {
 			$this->Editor()->Save("production", $this->ProductionPost());
 			$this->fail("saved");
 		} catch(MagratheaConfigException $ex) {
-			$this->assertStringContainsString("Not saved: [mail] smtp_pass has a `\"` or a line break", $ex->getMessage());
-			$this->assertStringContainsString("Change it in the file by hand", $ex->getMessage());
+			$this->assertStringContainsString("`smtp_pass`", $ex->getMessage());
 			$this->assertStringNotContainsString("cret", $ex->getMessage());
 		}
 		$this->assertSame($handWritten, file_get_contents($this->file));
@@ -299,7 +345,7 @@ INI;
 	function testPageSaveShowsARefusedValue() {
 		TestsHelper::Print("testing a Config page save with a value the file can't hold shows why and writes nothing...");
 		$_GET["env"] = "production";
-		$_POST = $this->ProductionPost(["db_host" => 'local"host']);
+		$_POST = $this->ProductionPost(["db_host" => "local\nhost"]);
 		$output = $this->RenderPage();
 		$this->assertStringContainsString("Not saved: db_host can&#039;t be stored as written", $output);
 		$this->assertStringNotContainsString("Config saved", $output);

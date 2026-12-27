@@ -40,7 +40,7 @@ merged between sections.
 	db_pass = "secret"
 	db_port = "3306"
 	timezone = "America/Sao_Paulo"
-	jwt_key = "a-very-long-random-string-here"
+	jwt_key = "a-very-long-random-string-here-at-least-32-bytes-for-php-jwt-7"
 
 [production]
 	db_host = "db.prod.server"
@@ -65,7 +65,7 @@ All of them go in the environment sections (`[dev]`, `[production]`...); only `u
 | `db_sync_timezone` | `Connect()` | Optional; on by default when `timezone` is set |
 | `logs_path` | `Logger` | Default `<magRoot>/logs` |
 | `cache_path` | `MagratheaCache` | No default: caching fails without it |
-| `no_cache` | `MagratheaCache` | `true` turns the response cache off |
+| `no_cache` | `MagratheaCache` | `true` turns the response cache off; `false`, `0`, `no`, `off` or empty, quoted or not, keep it on |
 | `backups_path` | `DB\Dump`, the admin's Dumps page, `db:dump`/`db:import` | Default `<magRoot>/backups` |
 | `jwt_key` | `MagratheaApiControl::GetSecret()` | The JWT secret: use `$=ENV_VAR` in production |
 | `app_url` | the admin's OpenApi feature | Scheme and host for Swagger's "try it out" requests |
@@ -274,11 +274,32 @@ $fileControl->SetPath($dir)->SetFile("some.conf");
 $data = $fileControl->GetConfig(); // whole file, or "section" / "section/key" like Config::GetConfig()
 ```
 
-`Save()` writes every value as `key = "value"` without escaping (and `true`/`1`/`yes`,
-`false`/`0`/`no` as bare booleans), then the INI parser reads it back expanding `${…}`. So a value
-with `"` or a line break breaks the file, and `yes`, `0` or `${HOME}` don't read back as written.
-`ConfigFile::IsStorable($value)` tells whether a value survives the round trip; the Setup Wizard
-and the admin's Configuration File page refuse the ones that don't. `Save()` rewrites the whole file: comments are lost.
+`Save()` writes every string quoted, as `key = "value"` (an empty one as `key = `), so text reads back as it
+was: `"false"`, `"true"`, `"yes"`, `"no"` and `"0"` too (before 3.0.4 they became `""` or `"1"`). Arrays are written
+as `key[] = "value"`, or `key[name] = "value"` when their keys aren't 0, 1, 2…, with every item kept. PHP's
+`true` reads back as `"1"`, `false` and `null` as `""`, and an int as text (`3306` → `"3306"`).
+
+Backslashes, `"` and `${` are escaped, so `se"cret` and a literal `${HOME}` read back as written. To read an
+environment variable, use `$=NAME`: a `"${NAME}"` written by hand is expanded by PHP when the file is loaded, so a
+save writes the variable's **value** in its place.
+
+`ConfigFile::IsStorable($value)` tells whether a value is text on one line (or an int): the Setup Wizard and the
+admin's Configuration File page refuse the ones you type that aren't. A multi-line value already in the file is
+kept, except one with a `"` right before a line break, which the INI parser can't read back: `Save()` throws
+`MagratheaConfigException`, naming the key, and doesn't touch the file. `Save()` rewrites the whole file: comments
+are lost.
+
+#### Flags are text
+
+An unquoted `false` in the file reads as `""`, but a quoted `"false"` (what `Save()` writes for that text) is a
+non-empty string, which a plain `if` takes for **true**. Read a flag with `filter_var()`:
+
+```php
+$simulate = filter_var(Config::Instance()->Get("simulate"), FILTER_VALIDATE_BOOLEAN);
+```
+
+The framework's own flags (`no_cache`, `db_sync_timezone`, `bootstrap_unlocked`) all take `false`, `0`, `no`, `off`
+and an empty value, quoted or not, as off.
 
 `GetConfig()` throws `MagratheaConfigException` both when the file is missing and when it
 exists but fails to parse as valid INI (`parse_ini_file()` returning `false`) — the same

@@ -222,14 +222,16 @@ Setup → Configuration File (`?magrathea_page=config`) edits `configs/magrathea
   `magrathea_use_environment`);
 - a save (`Save($section, $_POST)`) writes only the keys the section already has. A posted key the section doesn't
   have is ignored, and a key that wasn't posted as a string keeps its value. To add a key or a section, edit the file;
+- values are saved as text, exactly as typed, `false`, `no` and `0` included. The text `false` is true for a plain
+  `if`, so leaving the value empty is the safe way to turn off a flag that the app checks like that (see
+  [Flags are text](../core/config.md#flags-are-text));
+- a key with several values (`key[] = …`) is shown read-only, and a save keeps it: edit it in the file;
 - an environment that isn't in the file is refused: `?env=` naming one shows an "Unknown environment" error instead
   of the form, and a save for one writes nothing;
-- a changed value that wouldn't read back as typed is refused, naming the key, and nothing is written: no `"`, line
-  breaks or `${…}`, and `yes`, `no`, `true`, `false` and `0` read back as booleans (`ConfigFile::IsStorable()`, as
-  in the Setup Wizard; type `1`, or leave it empty, for a boolean). Values you didn't change aren't checked, except
-  that a `"` or a line break anywhere in the file (a hand-written `smtp_pass = 'se"cret'`) refuses every save: the
-  file is written unescaped, so it would break. Fix that value in the file by hand;
-- the save rewrites the whole file with `ConfigFile::Save()`, so comments are lost (see
+- a changed value with a line break is refused (`ConfigFile::IsStorable()`, as in the Setup Wizard), naming the key,
+  and nothing is written. So is any save while the file has a value with a `"` right before a line break, which
+  `ConfigFile::Save()` can't write: fix that one by hand;
+- the save rewrites the whole file with `ConfigFile::Save()`, so comments are lost, as the page says (see
   [ConfigFile](../core/config.md#configfile-arbitrary-ini-files));
 - the user log (`AdminManager::Log()`, "config file saved") gets the file, the section, the names of the keys that
   changed and the reserved names dropped, never a value: the file holds the database password and the JWT key.

@@ -22,7 +22,7 @@ Both keys live in the **environment section** (`[dev]`, `[production]`, …) of 
 
 - `cache_path` must be an existing directory. It's resolved with `realpath()`; an empty or invalid path throws a `MagratheaException` on first use (`"[cache_path] is empty"` / `"cache path is invalid: ..."`).
 - The web server needs write permission on the **directory** itself, not just on the files in it (see `SaveFile()`).
-- `no_cache = true` disables caching: `Cache()` neither serves nor saves anything. Useful in development. Raw-mode API calls (`SetRaw()`, `Run(true)`) bypass the cache whatever the config says.
+- `no_cache = true` disables caching: `Cache()` neither serves nor saves anything. `false`, `0`, `no`, `off` or an empty value, quoted or not, keep it on. Useful in development. Raw-mode API calls (`SetRaw()`, `Run(true)`) bypass the cache whatever the config says.
 
 ---
 

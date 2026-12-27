@@ -126,6 +126,24 @@ class cacheTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame("bypassed", $cache->cacheName);
 	}
 
+	function testNoCacheValues() {
+		TestsHelper::Print("testing no_cache: \"false\", \"0\", \"no\", \"off\" and empty keep the cache on...");
+		$cache = MagratheaCache::Instance();
+		foreach([null, "", "false", "0", "no", "off"] as $value) {
+			Config::Instance()->SetConfig(["general" => ["use_environment" => "test"], "test" => ["cache_path" => $this->cachePath, "no_cache" => $value]]);
+			$cache->saveCache = false;
+			$cache->Cache("flag");
+			$this->assertTrue($cache->saveCache, "cache off with ".var_export($value, true));
+		}
+		// anything else still turns it off, as before
+		foreach(["1", "true", "yes", "on", "always"] as $value) {
+			Config::Instance()->SetConfig(["general" => ["use_environment" => "test"], "test" => ["cache_path" => $this->cachePath, "no_cache" => $value]]);
+			$cache->saveCache = false;
+			$this->assertFalse($cache->Cache("flag"));
+			$this->assertFalse($cache->saveCache, "cache on with ".var_export($value, true));
+		}
+	}
+
 	function testCacheLogsOnlyInDev() {
 		TestsHelper::Print("testing api control cache logs only in dev...");
 		// Logger skips the "test" environment
